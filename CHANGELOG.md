@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-07
+
+### Added
+
+- Site Health tests: SMTP configuration (host set, encryption) and redirection by environment type
+  (invalid address, redirection on production, no redirection on staging or development).
+- Site Health info section with the configuration; no password, server and user name are private.
+- Smoke tests for the Site Health tests and info; they also remove `WP_ENVIRONMENT_TYPE` from
+  `wp-config.php` for the run.
+
 ## [0.2.0] - 2026-12-07
 
 ### Changed
@@ -41,5 +51,6 @@ All notable changes to this project are documented in this file. The format is b
 - Failure log without body and password.
 - Smoke tests with Mailpit (`tests/smoke.sh`).
 
+[0.3.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.3.0
 [0.2.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.2.0
 [0.1.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.1.0

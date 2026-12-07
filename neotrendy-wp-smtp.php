@@ -3,7 +3,7 @@
  * Plugin Name:       Neotrendy WP SMTP
  * Plugin URI:        https://github.com/neotrendy/neotrendy-wp-smtp
  * Description:       Sends WordPress email through SMTP configured with constants in wp-config.php. No settings screen, no password in the database.
- * Version:           0.2.0
+ * Version:           0.3.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Neotrendy s. r. o.
@@ -23,12 +23,7 @@ if ( defined( 'NEOTRENDY_SMTP_VERSION' ) ) {
 	return;
 }
 
-define( 'NEOTRENDY_SMTP_VERSION', '0.2.0' );
-
-// Without a host, WordPress keeps sending email with PHP mail().
-if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST ) {
-	return;
-}
+define( 'NEOTRENDY_SMTP_VERSION', '0.3.0' );
 
 /**
  * Returns the constant NEOTRENDY_SMTP_<name>, or the default when it is not defined.
@@ -39,6 +34,217 @@ if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST )
  */
 function neotrendy_smtp( string $name, $fallback = '' ) {
 	return defined( 'NEOTRENDY_SMTP_' . $name ) ? constant( 'NEOTRENDY_SMTP_' . $name ) : $fallback;
+}
+
+/**
+ * Whether the plugin was loaded as a must-use plugin (before muplugins_loaded), remembered from
+ * the first call, which is made while the plugin file loads.
+ *
+ * @return bool
+ */
+function neotrendy_smtp_is_mu_plugin(): bool {
+	static $is_mu = null;
+	$is_mu ??= ! did_action( 'muplugins_loaded' );
+	return $is_mu;
+}
+neotrendy_smtp_is_mu_plugin();
+
+// --- Site Health: only in the admin and in cron (the weekly scheduled check) -----------------
+
+if ( is_admin() || wp_doing_cron() ) {
+	add_filter( 'site_status_tests', 'neotrendy_smtp_site_status_tests' );
+	add_filter( 'debug_information', 'neotrendy_smtp_debug_information' );
+}
+
+/**
+ * Registers the Site Health tests. Both are direct tests without network requests.
+ *
+ * @param array $tests Site Health tests.
+ * @return array
+ */
+function neotrendy_smtp_site_status_tests( $tests ) {
+	$tests['direct']['neotrendy_smtp_config']   = array(
+		'label' => __( 'Neotrendy WP SMTP configuration', 'neotrendy-wp-smtp' ),
+		'test'  => 'neotrendy_smtp_test_config',
+	);
+	$tests['direct']['neotrendy_smtp_redirect'] = array(
+		'label' => __( 'Neotrendy WP SMTP redirection', 'neotrendy-wp-smtp' ),
+		'test'  => 'neotrendy_smtp_test_redirect',
+	);
+	return $tests;
+}
+
+/**
+ * Builds a Site Health test result.
+ *
+ * @param string $test   Test name without the neotrendy_smtp_ prefix.
+ * @param array  $result Status ('good', 'recommended' or 'critical'), label, plain text description.
+ * @return array
+ */
+function neotrendy_smtp_result( string $test, array $result ): array {
+	[ $status, $label, $description ] = $result;
+
+	return array(
+		'test'        => 'neotrendy_smtp_' . $test,
+		'status'      => $status,
+		'label'       => $label,
+		'badge'       => array(
+			'label' => __( 'Email', 'neotrendy-wp-smtp' ),
+			'color' => 'blue',
+		),
+		'description' => '<p>' . esc_html( $description ) . '</p>',
+		'actions'     => '',
+	);
+}
+
+/**
+ * Site Health test: SMTP is configured and the connection is encrypted.
+ *
+ * @return array
+ */
+function neotrendy_smtp_test_config(): array {
+	$host  = strtolower( (string) neotrendy_smtp( 'HOST' ) );
+	$local = in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true ) || str_ends_with( $host, '.localhost' );
+
+	return neotrendy_smtp_result(
+		'config',
+		match ( true ) {
+			'' === $host => array(
+				'recommended',
+				__( 'Email is not sent through SMTP', 'neotrendy-wp-smtp' ),
+				__( 'Neotrendy WP SMTP is installed, but NEOTRENDY_SMTP_HOST is not set in wp-config.php, so WordPress sends email with PHP mail().', 'neotrendy-wp-smtp' ),
+			),
+			'' === (string) neotrendy_smtp( 'SECURE', 'tls' ) && ! $local => array(
+				'recommended',
+				__( 'The SMTP connection is not encrypted', 'neotrendy-wp-smtp' ),
+				__( 'NEOTRENDY_SMTP_SECURE is empty, so the password and email are sent to the SMTP server unencrypted. Use \'tls\' with port 587 or \'ssl\' with port 465.', 'neotrendy-wp-smtp' ),
+			),
+			default => array(
+				'good',
+				__( 'Email is sent through SMTP', 'neotrendy-wp-smtp' ),
+				__( 'Neotrendy WP SMTP sends all email from wp_mail() through the SMTP server set in wp-config.php.', 'neotrendy-wp-smtp' ),
+			),
+		}
+	);
+}
+
+/**
+ * Site Health test: redirection matches the environment type. Staging and development sites
+ * should redirect email, production sites should not.
+ *
+ * @return array
+ */
+function neotrendy_smtp_test_redirect(): array {
+	$environment = wp_get_environment_type();
+	$redirect    = (string) neotrendy_smtp( 'REDIRECT_TO' );
+	$active      = '' !== (string) neotrendy_smtp( 'HOST' );
+	$redirected  = $active && '' !== $redirect;
+	$production  = 'production' === $environment;
+
+	return neotrendy_smtp_result(
+		'redirect',
+		match ( true ) {
+			$redirected && ! is_email( $redirect ) => array(
+				'critical',
+				__( 'All email is blocked', 'neotrendy-wp-smtp' ),
+				/* translators: %s: the value of NEOTRENDY_SMTP_REDIRECT_TO */
+				sprintf( __( 'NEOTRENDY_SMTP_REDIRECT_TO (%s) is not a valid email address, so no email is sent.', 'neotrendy-wp-smtp' ), $redirect ),
+			),
+			$redirected && $production => array(
+				'critical',
+				__( 'Email on the production site is redirected', 'neotrendy-wp-smtp' ),
+				/* translators: %s: email address */
+				sprintf( __( 'All email goes to %s only, so customers and users do not receive any email. Remove NEOTRENDY_SMTP_REDIRECT_TO from wp-config.php, or set WP_ENVIRONMENT_TYPE if this is not a production site.', 'neotrendy-wp-smtp' ), $redirect ),
+			),
+			$production => array(
+				'good',
+				__( 'Email is not redirected', 'neotrendy-wp-smtp' ),
+				__( 'This is a production site and email goes to its real recipients.', 'neotrendy-wp-smtp' ),
+			),
+			$redirected => array(
+				'good',
+				__( 'Email is redirected', 'neotrendy-wp-smtp' ),
+				/* translators: 1: environment type, 2: email address */
+				sprintf( __( 'This is a %1$s site and all email goes to %2$s only.', 'neotrendy-wp-smtp' ), $environment, $redirect ),
+			),
+			default => array(
+				'staging' === $environment ? 'critical' : 'recommended',
+				/* translators: %s: environment type */
+				sprintf( __( 'Email from this %s site is not redirected', 'neotrendy-wp-smtp' ), $environment ),
+				( $active ? '' : __( 'Redirection requires NEOTRENDY_SMTP_HOST. ', 'neotrendy-wp-smtp' ) )
+					. __( 'Email goes to its real recipients, so a copy of the production database can email real customers. Set NEOTRENDY_SMTP_REDIRECT_TO in wp-config.php of this site.', 'neotrendy-wp-smtp' ),
+			),
+		}
+	);
+}
+
+/**
+ * Adds the Neotrendy WP SMTP section to Site Health > Info. The password is never shown; the
+ * host and user name are marked private, so they are left out when the report is copied.
+ *
+ * @param array $info Site Health debug information.
+ * @return array
+ */
+function neotrendy_smtp_debug_information( $info ) {
+	$or_not_set = fn( string $value ): string => '' !== $value ? $value : __( 'Not set', 'neotrendy-wp-smtp' );
+	$host       = (string) neotrendy_smtp( 'HOST' );
+	$user       = (string) neotrendy_smtp( 'USER' );
+	$secure     = (string) neotrendy_smtp( 'SECURE', 'tls' );
+	$is_mu      = neotrendy_smtp_is_mu_plugin();
+
+	// Key => label, value, value for the copied report (null = the value), private.
+	$fields = array(
+		'version'     => array( __( 'Version', 'neotrendy-wp-smtp' ), NEOTRENDY_SMTP_VERSION ),
+		'loaded_as'   => array(
+			__( 'Loaded as', 'neotrendy-wp-smtp' ),
+			$is_mu ? __( 'Must-use plugin', 'neotrendy-wp-smtp' ) : __( 'Plugin', 'neotrendy-wp-smtp' ),
+			$is_mu ? 'mu-plugin' : 'plugin',
+		),
+		'active'      => array(
+			__( 'Sends through SMTP', 'neotrendy-wp-smtp' ),
+			'' !== $host ? __( 'Yes', 'neotrendy-wp-smtp' ) : __( 'No, NEOTRENDY_SMTP_HOST is not set (PHP mail() is used)', 'neotrendy-wp-smtp' ),
+			'' !== $host ? 'yes' : 'no',
+		),
+		'host'        => array( __( 'SMTP server', 'neotrendy-wp-smtp' ), $or_not_set( $host ), null, true ),
+		'port'        => array( __( 'Port', 'neotrendy-wp-smtp' ), (int) neotrendy_smtp( 'PORT', 587 ) ),
+		'secure'      => array( __( 'Encryption', 'neotrendy-wp-smtp' ), '' !== $secure ? $secure : __( 'None', 'neotrendy-wp-smtp' ) ),
+		'auth'        => array(
+			__( 'Authentication', 'neotrendy-wp-smtp' ),
+			'' !== $user ? __( 'Yes', 'neotrendy-wp-smtp' ) : __( 'No', 'neotrendy-wp-smtp' ),
+			'' !== $user ? 'yes' : 'no',
+		),
+		'user'        => array( __( 'User name', 'neotrendy-wp-smtp' ), $or_not_set( $user ), null, true ),
+		'from_email'  => array( __( 'From address', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'FROM_EMAIL' ) ) ),
+		'from_name'   => array( __( 'From name', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'FROM_NAME' ) ) ),
+		'redirect_to' => array( __( 'Redirect all email to', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'REDIRECT_TO' ) ) ),
+		'environment' => array( __( 'Environment type', 'neotrendy-wp-smtp' ), wp_get_environment_type() ),
+	);
+
+	foreach ( $fields as $key => $field ) {
+		$fields[ $key ] = array_filter(
+			array(
+				'label'   => $field[0],
+				'value'   => $field[1],
+				'debug'   => $field[2] ?? null,
+				'private' => $field[3] ?? null,
+			),
+			fn( $item ) => null !== $item
+		);
+	}
+
+	$info['neotrendy-wp-smtp'] = array(
+		'label'  => 'Neotrendy WP SMTP',
+		'fields' => $fields,
+	);
+
+	return $info;
+}
+
+// --- Sending ------------------------------------------------------------------------------
+
+// Without a host, WordPress keeps sending email with PHP mail().
+if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST ) {
+	return;
 }
 
 /**

@@ -97,6 +97,12 @@ mp_wait() {
 
 mp_to() { mp_get "/message/$1" 'implode( ",", array_column( (array) ( $d["To"] ?? array() ), "Address" ) )'; }
 
+# Prints the status of a Site Health test (config or redirect): good, recommended or critical.
+sh_status() { wp_eval 'echo "RESULT:" . neotrendy_smtp_test_'"$1"'()["status"];'; }
+
+# Prints the Site Health > Info section as JSON.
+sh_info() { wp_eval 'echo "RESULT:" . wp_json_encode( neotrendy_smtp_debug_information( array() )["neotrendy-wp-smtp"] );'; }
+
 # Sends with wp_mail(); prints true/false. Recipients are separated by ",", headers by "|".
 send_mail() { # to subject [headers]
 	wp_eval '
@@ -142,10 +148,10 @@ if ! SITE_ERR="$(curl -sS -o /dev/null "${SITE_CURL[@]}" "$SITE_URL/wp-login.php
 	exit 1
 fi
 
-# Tests start from no NEOTRENDY_SMTP_* constants; wp-config.php is restored on exit. Commented-out
-# defines are removed too: "wp config delete" of a constant that is also in a comment damages the
+# Tests start from no NEOTRENDY_SMTP_* constants and no WP_ENVIRONMENT_TYPE (production); wp-config.php
+# is restored on exit. Commented-out defines are removed too: "wp config delete" of a constant that is also in a comment damages the
 # neighbouring line. The file is rewritten in place to keep its owner and permissions.
-sed -E "/^[[:space:]]*(\/\/|#)?[[:space:]]*define\([[:space:]]*['\"]NEOTRENDY_SMTP_/d" "$CONFIG_FILE" > "$TMP_DIR/wp-config.php.clean"
+sed -E "/^[[:space:]]*(\/\/|#)?[[:space:]]*define\([[:space:]]*['\"](NEOTRENDY_SMTP_|WP_ENVIRONMENT_TYPE['\"])/d" "$CONFIG_FILE" > "$TMP_DIR/wp-config.php.clean"
 cat "$TMP_DIR/wp-config.php.clean" > "$CONFIG_FILE"
 
 if ! docker image inspect "$MP_IMAGE" > /dev/null 2>&1; then
@@ -168,6 +174,9 @@ echo "== Without NEOTRENDY_SMTP_HOST"
 set_const_str NEOTRENDY_SMTP_FROM_EMAIL "$FROM_EMAIL"
 check "No phpmailer_init hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "phpmailer_init", "neotrendy_smtp_phpmailer_init" ), true );')"
 check "No wp_mail_failed hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "wp_mail_failed", "neotrendy_smtp_log_failure" ), true );')"
+check "Site Health: config recommended" recommended "$(sh_status config)"
+check "Site Health: production without redirect good" good "$(sh_status redirect)"
+check_contains "Site Health Info: not sending through SMTP" '"debug":"no"' "$(sh_info)"
 
 # --- Configured --------------------------------------------------------------
 
@@ -194,6 +203,16 @@ ID="$(mp_wait)"
 check "From set by a plugin is replaced: address" "$FROM_EMAIL" "$(mp_get "/message/$ID" '$d["From"]["Address"]')"
 check "From set by a plugin is replaced: name" "$FROM_NAME" "$(mp_get "/message/$ID" '$d["From"]["Name"]')"
 
+check "Site Health: config good (local server unencrypted)" good "$(sh_status config)"
+set_const_str NEOTRENDY_SMTP_HOST smtp.example.com
+check "Site Health: unencrypted remote server recommended" recommended "$(sh_status config)"
+set_const_str NEOTRENDY_SMTP_HOST 127.0.0.1
+INFO="$(sh_info)"
+check_contains "Site Health Info: version" "\"value\":\"$(wp_eval 'echo "RESULT:" . NEOTRENDY_SMTP_VERSION;')\"" "$INFO"
+check_contains "Site Health Info: host is private" '"value":"127.0.0.1","private":true' "$INFO"
+check_contains "Site Health Info: user is private" "\"value\":\"$SMTP_USER\",\"private\":true" "$INFO"
+check_absent "Site Health Info: no password" "$SMTP_PASS" "$INFO"
+
 # --- Redirection -------------------------------------------------------------
 
 echo "== Redirection"
@@ -210,14 +229,23 @@ check "Redirect: no Bcc (envelope)" "" "$(mp_get "/message/$ID" 'implode( ",", a
 check "Redirect: X-Original-To" "a@example.com, b@example.com, c@example.com, d@example.com" \
 	"$(mp_get "/message/$ID/headers" 'implode( ",", $d["X-Original-To"] ?? array() )')"
 check "Redirect: subject prefix" "[staging] SMTP smoke redirect $$" "$(mp_get "/message/$ID" '$d["Subject"]')"
+check "Site Health: staging with redirect good" good "$(sh_status redirect)"
+check_contains "Site Health Info: redirect address" '"value":"redirect@example.com"' "$(sh_info)"
 
 set_const_str NEOTRENDY_SMTP_REDIRECT_TO not-an-address
 mp_clear
 check "Invalid NEOTRENDY_SMTP_REDIRECT_TO: wp_mail false" false "$(send_mail a@example.com "SMTP smoke bad redirect $$")"
 sleep 1
 check "Invalid NEOTRENDY_SMTP_REDIRECT_TO: nothing delivered" 0 "$(mp_count)"
+check "Site Health: invalid redirect critical" critical "$(sh_status redirect)"
 del_const NEOTRENDY_SMTP_REDIRECT_TO
+check "Site Health: staging without redirect critical" critical "$(sh_status redirect)"
+set_const_str WP_ENVIRONMENT_TYPE development
+check "Site Health: development without redirect recommended" recommended "$(sh_status redirect)"
 del_const WP_ENVIRONMENT_TYPE
+set_const_str NEOTRENDY_SMTP_REDIRECT_TO redirect@example.com
+check "Site Health: production with redirect critical" critical "$(sh_status redirect)"
+del_const NEOTRENDY_SMTP_REDIRECT_TO
 
 # --- Failures and log --------------------------------------------------------
 

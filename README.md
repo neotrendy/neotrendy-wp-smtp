@@ -19,8 +19,11 @@ regular plugin too. No settings screen, no password in the database, no database
   prefix `[<environment type>]`.
 - Failed emails are written to the PHP error log with recipients, subject and error only (no
   body, no password).
+- Site Health shows the configuration and warns about missing or wrong redirection (see
+  [Site Health](#site-health)).
 
-Without `NEOTRENDY_SMTP_HOST` the plugin does nothing and WordPress keeps using PHP `mail()`.
+Without `NEOTRENDY_SMTP_HOST` the plugin sends nothing through SMTP and WordPress keeps using PHP
+`mail()`; Site Health still reports it.
 
 It is not a queue (email is sent during the request, failures are not retried) and it does not
 log sent email.
@@ -85,6 +88,22 @@ real customers. Redirection runs in `phpmailer_init`, after WordPress has parsed
 Bcc headers, so no header parsing is repeated in the plugin. Plugins that replace `wp_mail()` or
 send email through their own API are not redirected.
 
+## Site Health
+
+*Tools → Site Health* gets two tests (status tab) and a "Neotrendy WP SMTP" section (info tab).
+They are registered only in the admin and in cron (the weekly scheduled check), read constants only
+and make no network requests, so they do not slow down the site.
+
+| Test | Result |
+| --- | --- |
+| Configuration | Good: email goes through SMTP. Recommended: `NEOTRENDY_SMTP_HOST` is not set, or `NEOTRENDY_SMTP_SECURE` is `''` with a server that is not local. |
+| Redirection | Critical: invalid `NEOTRENDY_SMTP_REDIRECT_TO` (all email blocked), redirection on a production site, or no redirection on a staging site. Recommended: no redirection on a development or local site. Good otherwise. |
+
+The environment type comes from `WP_ENVIRONMENT_TYPE` (default `production`). The info section shows
+the version, how the plugin is loaded (must-use plugin or plugin), server, port, encryption,
+authentication, From, redirection and environment type. The password is never shown; the server and
+user name are private, so "Copy site info to clipboard" leaves them out.
+
 ## Testing
 
 Send a test email:
@@ -107,11 +126,11 @@ locally, it is never pulled; Mailpit listens on `127.0.0.1` only and requires SM
 SITE_URL=http://wordpress.localhost WP_PATH=/srv/wordpress.localhost tests/smoke.sh
 ```
 
-It removes the `NEOTRENDY_SMTP_*` constants already in `wp-config.php`, sets them temporarily with
-`wp config set`, restores `wp-config.php` on exit (verified with SHA-256) and stops Mailpit. It
-checks delivery, From and envelope sender, redirection, the failure log and the lost password form
-over HTTP. Exit code `0` when all checks pass, `1` otherwise. Use it on local or disposable
-installations only.
+It removes the `NEOTRENDY_SMTP_*` and `WP_ENVIRONMENT_TYPE` constants already in `wp-config.php`,
+sets them temporarily with `wp config set`, restores `wp-config.php` on exit (verified with SHA-256)
+and stops Mailpit. It checks delivery, From and envelope sender, redirection, the failure log, the
+Site Health tests and info and the lost password form over HTTP. Exit code `0` when all checks
+pass, `1` otherwise. Use it on local or disposable installations only.
 
 The site must be reachable from the shell where the test runs. A `*.localhost` `SITE_URL` is
 resolved to `127.0.0.1` by the script, because older curl versions do not resolve it without a
