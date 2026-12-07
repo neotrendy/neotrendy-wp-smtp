@@ -9,13 +9,25 @@
 #
 # The plugin must already be loaded (mu-plugin or active plugin) and the Mailpit image must be present
 # locally (it is never pulled). Mailpit listens on 127.0.0.1 only and requires SMTP AUTH. Temporary
-# constants are written with "wp config set"; wp-config.php is restored on exit and verified with
-# SHA-256. A temporary user (@example.com) is created and deleted. No email leaves Mailpit.
+# constants are written with "wp config set"; NEOTRENDY_SMTP_* constants already in wp-config.php are
+# removed for the run; wp-config.php is restored on exit and verified with SHA-256. A *.localhost
+# SITE_URL is resolved to 127.0.0.1 by the script (curl --resolve), so no hosts entry is needed.
+# A temporary user (@example.com) is created and deleted. No email leaves Mailpit.
 
 set -uo pipefail
 
 SITE_URL="${SITE_URL:-http://wordpress.localhost}"
 SITE_URL="${SITE_URL%/}"
+
+# *.localhost is always loopback (RFC 6761), but older curl versions without a hosts
+# entry (for example in WSL) do not resolve it, so it is resolved here for requests to SITE_URL.
+SITE_CURL=()
+if [[ "$SITE_URL" =~ ^(https?)://([^/:]+\.localhost)(:([0-9]+))?(/|$) ]]; then
+	SITE_PORT="${BASH_REMATCH[4]}"
+	[[ -z "$SITE_PORT" ]] && { [[ "${BASH_REMATCH[1]}" == https ]] && SITE_PORT=443 || SITE_PORT=80; }
+	SITE_CURL=(--resolve "${BASH_REMATCH[2]}:$SITE_PORT:127.0.0.1")
+fi
+
 WP_PATH="${WP_PATH:-/srv/wordpress.localhost}"
 MP_SMTP_PORT="${MP_SMTP_PORT:-1025}"
 MP_HTTP_PORT="${MP_HTTP_PORT:-8025}"
@@ -23,11 +35,11 @@ MP_IMAGE="${MP_IMAGE:-axllent/mailpit}"
 CONFIG_DELAY="${CONFIG_DELAY:-3}"
 
 MP_API="http://127.0.0.1:$MP_HTTP_PORT/api/v1"
-MP_NAME="nwps-smoke-mailpit-$$"
-SMTP_USER="nwps-smoke@example.com"
-SMTP_PASS="Nwps-Smoke-$RANDOM$RANDOM-Pass"
+MP_NAME="neotrendy-smtp-smoke-mailpit-$$"
+SMTP_USER="neotrendy-smtp-smoke@example.com"
+SMTP_PASS="Smtp-Smoke-$RANDOM$RANDOM-Pass"
 FROM_EMAIL="noreply@example.com"
-FROM_NAME="NWPS Smoke"
+FROM_NAME="Neotrendy SMTP Smoke"
 
 PASSES=0
 FAILS=0
@@ -50,13 +62,13 @@ check_absent() { # description needle haystack
 }
 
 # Runs PHP code with WP-CLI and prints the value after the RESULT: marker, ignoring notices.
-# Usage: wp_eval <php-code> [arg ...]; args are read in PHP with nwps_smoke_arg( N ).
+# Usage: wp_eval <php-code> [arg ...]; args are read in PHP with neotrendy_smtp_smoke_arg( N ).
 wp_eval() {
 	local code="$1" i=0 env_vars=()
 	shift
-	for arg in "$@"; do env_vars+=("NWPS_SMOKE_ARG$i=$arg"); i=$((i + 1)); done
+	for arg in "$@"; do env_vars+=("NEOTRENDY_SMTP_SMOKE_ARG$i=$arg"); i=$((i + 1)); done
 	env "${env_vars[@]}" wp --path="$WP_PATH" eval \
-		'function nwps_smoke_arg( $n ) { return (string) getenv( "NWPS_SMOKE_ARG$n" ); } '"$code" 2>/dev/null \
+		'function neotrendy_smtp_smoke_arg( $n ) { return (string) getenv( "NEOTRENDY_SMTP_SMOKE_ARG$n" ); } '"$code" 2>/dev/null \
 		| sed -n 's/^RESULT://p' | tail -n 1
 }
 
@@ -88,13 +100,13 @@ mp_to() { mp_get "/message/$1" 'implode( ",", array_column( (array) ( $d["To"] ?
 # Sends with wp_mail(); prints true/false. Recipients are separated by ",", headers by "|".
 send_mail() { # to subject [headers]
 	wp_eval '
-		$h = nwps_smoke_arg( 2 );
-		echo "RESULT:" . var_export( wp_mail( explode( ",", nwps_smoke_arg( 0 ) ), nwps_smoke_arg( 1 ), "Secret body", $h ? explode( "|", $h ) : array() ), true );' "$@"
+		$h = neotrendy_smtp_smoke_arg( 2 );
+		echo "RESULT:" . var_export( wp_mail( explode( ",", neotrendy_smtp_smoke_arg( 0 ) ), neotrendy_smtp_smoke_arg( 1 ), "Secret body", $h ? explode( "|", $h ) : array() ), true );' "$@"
 }
 
 # Sends with wp_mail() and the PHP error log redirected to $PHP_LOG; prints true/false.
 send_mail_logged() { # to subject
-	wp_eval 'ini_set( "error_log", nwps_smoke_arg( 2 ) ); echo "RESULT:" . var_export( wp_mail( nwps_smoke_arg( 0 ), nwps_smoke_arg( 1 ), "Secret body" ), true );' "$1" "$2" "$PHP_LOG"
+	wp_eval 'ini_set( "error_log", neotrendy_smtp_smoke_arg( 2 ) ); echo "RESULT:" . var_export( wp_mail( neotrendy_smtp_smoke_arg( 0 ), neotrendy_smtp_smoke_arg( 1 ), "Secret body" ), true );' "$1" "$2" "$PHP_LOG"
 }
 
 # --- Setup -------------------------------------------------------------------
@@ -119,10 +131,22 @@ finish() {
 }
 trap finish EXIT
 
-if [[ "$(wp_eval 'echo "RESULT:" . ( defined( "NWPS_VERSION" ) ? "yes" : "no" );')" != "yes" ]]; then
+if [[ "$(wp_eval 'echo "RESULT:" . ( defined( "NEOTRENDY_SMTP_VERSION" ) ? "yes" : "no" );')" != "yes" ]]; then
 	fail "neotrendy-wp-smtp is not loaded in $WP_PATH (symlink it to wp-content/mu-plugins/ or activate it)"
 	exit 1
 fi
+
+# The site must answer over HTTP (lost password test); fail once with the curl error instead of later.
+if ! SITE_ERR="$(curl -sS -o /dev/null "${SITE_CURL[@]}" "$SITE_URL/wp-login.php" 2>&1)"; then
+	fail "Site $SITE_URL not reachable: $SITE_ERR"
+	exit 1
+fi
+
+# Tests start from no NEOTRENDY_SMTP_* constants; wp-config.php is restored on exit. Commented-out
+# defines are removed too: "wp config delete" of a constant that is also in a comment damages the
+# neighbouring line. The file is rewritten in place to keep its owner and permissions.
+sed -E "/^[[:space:]]*(\/\/|#)?[[:space:]]*define\([[:space:]]*['\"]NEOTRENDY_SMTP_/d" "$CONFIG_FILE" > "$TMP_DIR/wp-config.php.clean"
+cat "$TMP_DIR/wp-config.php.clean" > "$CONFIG_FILE"
 
 if ! docker image inspect "$MP_IMAGE" > /dev/null 2>&1; then
 	fail "Docker image $MP_IMAGE not found locally (it is not pulled automatically)"
@@ -138,34 +162,34 @@ for n in $(seq 1 50); do curl -sf "$MP_API/info" > /dev/null && break; sleep 0.2
 curl -sf "$MP_API/info" > /dev/null || { fail "Mailpit API not reachable at $MP_API"; exit 1; }
 echo "Site: $SITE_URL  Mailpit: SMTP 127.0.0.1:$MP_SMTP_PORT, API $MP_API"
 
-# --- Without NWPS_SMTP_HOST --------------------------------------------------
+# --- Without NEOTRENDY_SMTP_HOST --------------------------------------------------
 
-echo "== Without NWPS_SMTP_HOST"
-set_const_str NWPS_FROM_EMAIL "$FROM_EMAIL"
-check "No phpmailer_init hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "phpmailer_init", "nwps_phpmailer_init" ), true );')"
-check "No wp_mail_failed hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "wp_mail_failed", "nwps_log_failure" ), true );')"
+echo "== Without NEOTRENDY_SMTP_HOST"
+set_const_str NEOTRENDY_SMTP_FROM_EMAIL "$FROM_EMAIL"
+check "No phpmailer_init hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "phpmailer_init", "neotrendy_smtp_phpmailer_init" ), true );')"
+check "No wp_mail_failed hook" false "$(wp_eval 'echo "RESULT:" . var_export( has_action( "wp_mail_failed", "neotrendy_smtp_log_failure" ), true );')"
 
 # --- Configured --------------------------------------------------------------
 
 echo "== Configured"
-set_const_str NWPS_SMTP_HOST 127.0.0.1
-set_const NWPS_SMTP_PORT "$MP_SMTP_PORT"
-set_const_str NWPS_SMTP_SECURE ''
-set_const_str NWPS_SMTP_USER "$SMTP_USER"
-set_const_str NWPS_SMTP_PASS "$SMTP_PASS"
-set_const_str NWPS_FROM_NAME "$FROM_NAME"
+set_const_str NEOTRENDY_SMTP_HOST 127.0.0.1
+set_const NEOTRENDY_SMTP_PORT "$MP_SMTP_PORT"
+set_const_str NEOTRENDY_SMTP_SECURE ''
+set_const_str NEOTRENDY_SMTP_USER "$SMTP_USER"
+set_const_str NEOTRENDY_SMTP_PASS "$SMTP_PASS"
+set_const_str NEOTRENDY_SMTP_FROM_NAME "$FROM_NAME"
 
 mp_clear
-check "wp_mail returns true" true "$(send_mail to@example.com "NWPS smoke basic $$")"
+check "wp_mail returns true" true "$(send_mail to@example.com "SMTP smoke basic $$")"
 ID="$(mp_wait)"
 check "Delivered: From address" "$FROM_EMAIL" "$(mp_get "/message/$ID" '$d["From"]["Address"]')"
 check "Delivered: From name" "$FROM_NAME" "$(mp_get "/message/$ID" '$d["From"]["Name"]')"
 check "Delivered: To" to@example.com "$(mp_to "$ID")"
-check "Delivered: Subject" "NWPS smoke basic $$" "$(mp_get "/message/$ID" '$d["Subject"]')"
+check "Delivered: Subject" "SMTP smoke basic $$" "$(mp_get "/message/$ID" '$d["Subject"]')"
 check "Envelope sender = From" "$FROM_EMAIL" "$(mp_get "/message/$ID" '$d["ReturnPath"]')"
 
 mp_clear
-send_mail to@example.com "NWPS smoke force $$" "From: Other Sender <other@example.com>" > /dev/null
+send_mail to@example.com "SMTP smoke force $$" "From: Other Sender <other@example.com>" > /dev/null
 ID="$(mp_wait)"
 check "From set by a plugin is replaced: address" "$FROM_EMAIL" "$(mp_get "/message/$ID" '$d["From"]["Address"]')"
 check "From set by a plugin is replaced: name" "$FROM_NAME" "$(mp_get "/message/$ID" '$d["From"]["Name"]')"
@@ -173,11 +197,11 @@ check "From set by a plugin is replaced: name" "$FROM_NAME" "$(mp_get "/message/
 # --- Redirection -------------------------------------------------------------
 
 echo "== Redirection"
-set_const_str NWPS_REDIRECT_TO redirect@example.com
+set_const_str NEOTRENDY_SMTP_REDIRECT_TO redirect@example.com
 set_const_str WP_ENVIRONMENT_TYPE staging
 mp_clear
 check "wp_mail with redirect returns true" true \
-	"$(send_mail "a@example.com,b@example.com" "NWPS smoke redirect $$" "Cc: c@example.com|Bcc: d@example.com")"
+	"$(send_mail "a@example.com,b@example.com" "SMTP smoke redirect $$" "Cc: c@example.com|Bcc: d@example.com")"
 ID="$(mp_wait)"
 check "Only one message delivered" 1 "$(mp_count)"
 check "Redirect: To" redirect@example.com "$(mp_to "$ID")"
@@ -185,46 +209,46 @@ check "Redirect: no Cc" "" "$(mp_get "/message/$ID" 'implode( ",", array_column(
 check "Redirect: no Bcc (envelope)" "" "$(mp_get "/message/$ID" 'implode( ",", array_column( (array) $d["Bcc"], "Address" ) )')"
 check "Redirect: X-Original-To" "a@example.com, b@example.com, c@example.com, d@example.com" \
 	"$(mp_get "/message/$ID/headers" 'implode( ",", $d["X-Original-To"] ?? array() )')"
-check "Redirect: subject prefix" "[staging] NWPS smoke redirect $$" "$(mp_get "/message/$ID" '$d["Subject"]')"
+check "Redirect: subject prefix" "[staging] SMTP smoke redirect $$" "$(mp_get "/message/$ID" '$d["Subject"]')"
 
-set_const_str NWPS_REDIRECT_TO not-an-address
+set_const_str NEOTRENDY_SMTP_REDIRECT_TO not-an-address
 mp_clear
-check "Invalid NWPS_REDIRECT_TO: wp_mail false" false "$(send_mail a@example.com "NWPS smoke bad redirect $$")"
+check "Invalid NEOTRENDY_SMTP_REDIRECT_TO: wp_mail false" false "$(send_mail a@example.com "SMTP smoke bad redirect $$")"
 sleep 1
-check "Invalid NWPS_REDIRECT_TO: nothing delivered" 0 "$(mp_count)"
-del_const NWPS_REDIRECT_TO
+check "Invalid NEOTRENDY_SMTP_REDIRECT_TO: nothing delivered" 0 "$(mp_count)"
+del_const NEOTRENDY_SMTP_REDIRECT_TO
 del_const WP_ENVIRONMENT_TYPE
 
 # --- Failures and log --------------------------------------------------------
 
 echo "== Failures"
-set_const NWPS_SMTP_PORT 1
+set_const NEOTRENDY_SMTP_PORT 1
 : > "$PHP_LOG"
-check "Wrong port: wp_mail false" false "$(send_mail_logged fail@example.com "NWPS smoke fail $$")"
+check "Wrong port: wp_mail false" false "$(send_mail_logged fail@example.com "SMTP smoke fail $$")"
 LOG="$(cat "$PHP_LOG")"
 check_contains "Log: recipient" fail@example.com "$LOG"
-check_contains "Log: subject" "NWPS smoke fail $$" "$LOG"
+check_contains "Log: subject" "SMTP smoke fail $$" "$LOG"
 check_contains "Log: error" "Error:" "$LOG"
 check_absent "Log: no body" "Secret body" "$LOG"
 check_absent "Log: no password" "$SMTP_PASS" "$LOG"
 
-set_const NWPS_SMTP_PORT "$MP_SMTP_PORT"
-set_const_str NWPS_SMTP_PASS "wrong-$SMTP_PASS"
+set_const NEOTRENDY_SMTP_PORT "$MP_SMTP_PORT"
+set_const_str NEOTRENDY_SMTP_PASS "wrong-$SMTP_PASS"
 : > "$PHP_LOG"
-check "Wrong password: wp_mail false" false "$(send_mail_logged fail@example.com "NWPS smoke auth $$")"
+check "Wrong password: wp_mail false" false "$(send_mail_logged fail@example.com "SMTP smoke auth $$")"
 LOG="$(cat "$PHP_LOG")"
-check_contains "Log: authentication failure logged" "NWPS smoke auth $$" "$LOG"
+check_contains "Log: authentication failure logged" "SMTP smoke auth $$" "$LOG"
 check_absent "Log: no password" "$SMTP_PASS" "$LOG"
-set_const_str NWPS_SMTP_PASS "$SMTP_PASS"
+set_const_str NEOTRENDY_SMTP_PASS "$SMTP_PASS"
 
 # --- Real WordPress flow: lost password over HTTP -----------------------------
 
 echo "== Lost password (HTTP)"
-TEST_LOGIN="nwps-smoke-$$"
+TEST_LOGIN="neotrendy-smtp-smoke-$$"
 TEST_USER_ID="$(wpc user create "$TEST_LOGIN" "$TEST_LOGIN@example.com" --role=subscriber --porcelain)"
 sleep "$CONFIG_DELAY"
 mp_clear
-RESP="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' \
+RESP="$(curl -s -o /dev/null "${SITE_CURL[@]}" -w '%{http_code} %{redirect_url}' \
 	--data-urlencode "user_login=$TEST_LOGIN" --data-urlencode 'redirect_to=' --data-urlencode 'wp-submit=Get New Password' \
 	"$SITE_URL/wp-login.php?action=lostpassword")"
 check_contains "Lost password form redirects to checkemail=confirm" "checkemail=confirm" "$RESP"

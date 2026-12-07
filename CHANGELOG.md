@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file. The format is b
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-07
+
+### Changed
+
+- **Breaking:** constants renamed from `NWPS_*` to `NEOTRENDY_SMTP_*`. Rename them in
+  `wp-config.php` before updating, otherwise the plugin does nothing, email goes through PHP
+  `mail()` and the staging redirection is not applied:
+
+  | 0.1.0 | 0.2.0 |
+  | --- | --- |
+  | `NWPS_SMTP_HOST` | `NEOTRENDY_SMTP_HOST` |
+  | `NWPS_SMTP_PORT` | `NEOTRENDY_SMTP_PORT` |
+  | `NWPS_SMTP_SECURE` | `NEOTRENDY_SMTP_SECURE` |
+  | `NWPS_SMTP_USER` | `NEOTRENDY_SMTP_USER` |
+  | `NWPS_SMTP_PASS` | `NEOTRENDY_SMTP_PASS` |
+  | `NWPS_FROM_EMAIL` | `NEOTRENDY_SMTP_FROM_EMAIL` |
+  | `NWPS_FROM_NAME` | `NEOTRENDY_SMTP_FROM_NAME` |
+  | `NWPS_REDIRECT_TO` | `NEOTRENDY_SMTP_REDIRECT_TO` |
+  | `NWPS_VERSION` | `NEOTRENDY_SMTP_VERSION` |
+
+- Functions renamed from `nwps*` to `neotrendy_smtp*`.
+- Smoke tests remove the `NEOTRENDY_SMTP_*` constants already in `wp-config.php` (including
+  commented-out ones) for the run, resolve a `*.localhost` site to `127.0.0.1` and stop with a clear
+  error when the site is not reachable.
+
 ## [0.1.0] - 2026-11-13
 
 ### Added
@@ -16,4 +41,5 @@ All notable changes to this project are documented in this file. The format is b
 - Failure log without body and password.
 - Smoke tests with Mailpit (`tests/smoke.sh`).
 
+[0.2.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.2.0
 [0.1.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.1.0

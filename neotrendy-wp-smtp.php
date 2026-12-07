@@ -3,7 +3,7 @@
  * Plugin Name:       Neotrendy WP SMTP
  * Plugin URI:        https://github.com/neotrendy/neotrendy-wp-smtp
  * Description:       Sends WordPress email through SMTP configured with constants in wp-config.php. No settings screen, no password in the database.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Neotrendy s. r. o.
@@ -19,56 +19,57 @@
 defined( 'ABSPATH' ) || exit;
 
 // Load once, even if installed both as a must-use plugin and as a regular plugin.
-if ( defined( 'NWPS_VERSION' ) ) {
+if ( defined( 'NEOTRENDY_SMTP_VERSION' ) ) {
 	return;
 }
 
-define( 'NWPS_VERSION', '0.1.0' );
+define( 'NEOTRENDY_SMTP_VERSION', '0.2.0' );
 
 // Without a host, WordPress keeps sending email with PHP mail().
-if ( ! defined( 'NWPS_SMTP_HOST' ) || '' === (string) NWPS_SMTP_HOST ) {
+if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST ) {
 	return;
 }
 
 /**
- * Returns the constant NWPS_<name>, or the default when it is not defined.
+ * Returns the constant NEOTRENDY_SMTP_<name>, or the default when it is not defined.
  *
- * @param string $name     Name without the NWPS_ prefix.
+ * @param string $name     Name without the NEOTRENDY_SMTP_ prefix.
  * @param mixed  $fallback Default value.
  * @return mixed
  */
-function nwps( string $name, $fallback = '' ) {
-	return defined( 'NWPS_' . $name ) ? constant( 'NWPS_' . $name ) : $fallback;
+function neotrendy_smtp( string $name, $fallback = '' ) {
+	return defined( 'NEOTRENDY_SMTP_' . $name ) ? constant( 'NEOTRENDY_SMTP_' . $name ) : $fallback;
 }
 
 /**
- * Configures SMTP, the From address and the envelope sender, and applies NWPS_REDIRECT_TO.
+ * Configures SMTP, the From address and the envelope sender, and applies
+ * NEOTRENDY_SMTP_REDIRECT_TO.
  *
  * @param PHPMailer\PHPMailer\PHPMailer $phpmailer PHPMailer instance used by wp_mail().
  * @throws \PHPMailer\PHPMailer\Exception
  */
-function nwps_phpmailer_init( $phpmailer ): void {
+function neotrendy_smtp_phpmailer_init( $phpmailer ): void {
 	// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer properties.
 	$phpmailer->isSMTP();
-	$phpmailer->Host       = (string) NWPS_SMTP_HOST;
-	$phpmailer->Port       = (int) nwps( 'SMTP_PORT', 587 );
-	$phpmailer->SMTPSecure = (string) nwps( 'SMTP_SECURE', 'tls' );
-	$phpmailer->Username   = (string) nwps( 'SMTP_USER' );
-	$phpmailer->Password   = (string) nwps( 'SMTP_PASS' );
+	$phpmailer->Host       = (string) NEOTRENDY_SMTP_HOST;
+	$phpmailer->Port       = (int) neotrendy_smtp( 'PORT', 587 );
+	$phpmailer->SMTPSecure = (string) neotrendy_smtp( 'SECURE', 'tls' );
+	$phpmailer->Username   = (string) neotrendy_smtp( 'USER' );
+	$phpmailer->Password   = (string) neotrendy_smtp( 'PASS' );
 	$phpmailer->SMTPAuth   = '' !== $phpmailer->Username;
 	$phpmailer->Timeout    = 10;
 
-	if ( '' !== nwps( 'FROM_EMAIL' ) ) {
-		$phpmailer->From = (string) NWPS_FROM_EMAIL;
+	if ( '' !== neotrendy_smtp( 'FROM_EMAIL' ) ) {
+		$phpmailer->From = (string) NEOTRENDY_SMTP_FROM_EMAIL;
 	}
 
-	if ( '' !== nwps( 'FROM_NAME' ) ) {
-		$phpmailer->FromName = (string) NWPS_FROM_NAME;
+	if ( '' !== neotrendy_smtp( 'FROM_NAME' ) ) {
+		$phpmailer->FromName = (string) NEOTRENDY_SMTP_FROM_NAME;
 	}
 
 	$phpmailer->Sender = $phpmailer->From;
 
-	$redirect = (string) nwps( 'REDIRECT_TO' );
+	$redirect = (string) neotrendy_smtp( 'REDIRECT_TO' );
 
 	if ( '' === $redirect ) {
 		return;
@@ -86,14 +87,14 @@ function nwps_phpmailer_init( $phpmailer ): void {
 	}
 	// phpcs:enable
 }
-add_action( 'phpmailer_init', 'nwps_phpmailer_init', 999 );
+add_action( 'phpmailer_init', 'neotrendy_smtp_phpmailer_init', 999 );
 
 /**
  * Logs failed emails to the PHP error log: recipients, subject and error only.
  *
  * @param WP_Error $error Error from wp_mail().
  */
-function nwps_log_failure( $error ): void {
+function neotrendy_smtp_log_failure( $error ): void {
 	$data = (array) $error->get_error_data();
 
 	error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
@@ -105,4 +106,4 @@ function nwps_log_failure( $error ): void {
 		)
 	);
 }
-add_action( 'wp_mail_failed', 'nwps_log_failure' );
+add_action( 'wp_mail_failed', 'neotrendy_smtp_log_failure' );

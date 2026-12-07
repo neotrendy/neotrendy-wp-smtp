@@ -11,16 +11,16 @@ regular plugin too. No settings screen, no password in the database, no database
 ## What it does
 
 - Sends all `wp_mail()` email through SMTP (`phpmailer_init`). Authentication is used when
-  `NWPS_SMTP_USER` is set. TLS certificates are verified (PHPMailer default).
+  `NEOTRENDY_SMTP_USER` is set. TLS certificates are verified (PHPMailer default).
 - Sets the From address and name for **all** email, including email from other plugins, and
   the envelope sender (`Return-Path`) to the From address.
-- `NWPS_REDIRECT_TO` (staging, development): all email goes to this one address only, the
-  original To, Cc and Bcc are listed in the `X-Original-To` header and the subject gets the
+- `NEOTRENDY_SMTP_REDIRECT_TO` (staging, development): all email goes to this one address only,
+  the original To, Cc and Bcc are listed in the `X-Original-To` header and the subject gets the
   prefix `[<environment type>]`.
 - Failed emails are written to the PHP error log with recipients, subject and error only (no
   body, no password).
 
-Without `NWPS_SMTP_HOST` the plugin does nothing and WordPress keeps using PHP `mail()`.
+Without `NEOTRENDY_SMTP_HOST` the plugin does nothing and WordPress keeps using PHP `mail()`.
 
 It is not a queue (email is sent during the request, failures are not retried) and it does not
 log sent email.
@@ -42,25 +42,28 @@ installed both ways, it is loaded only once.
 Add to `wp-config.php`, above the line "That's all, stop editing!":
 
 ```php
-define( 'NWPS_SMTP_HOST', 'smtp.example.com' );
-define( 'NWPS_SMTP_PORT', 587 );
-define( 'NWPS_SMTP_SECURE', 'tls' );
-define( 'NWPS_SMTP_USER', 'website@example.com' );
-define( 'NWPS_SMTP_PASS', 'secret' );
-define( 'NWPS_FROM_EMAIL', 'website@example.com' );
-define( 'NWPS_FROM_NAME', 'Example' );
+/**
+ * Neotrendy WP SMTP email settings.
+ */
+define( 'NEOTRENDY_SMTP_HOST', 'smtp.example.com' );
+define( 'NEOTRENDY_SMTP_PORT', 587 );
+define( 'NEOTRENDY_SMTP_SECURE', 'tls' );
+define( 'NEOTRENDY_SMTP_USER', 'website@example.com' );
+define( 'NEOTRENDY_SMTP_PASS', 'secret' );
+define( 'NEOTRENDY_SMTP_FROM_EMAIL', 'website@example.com' );
+define( 'NEOTRENDY_SMTP_FROM_NAME', 'Example' );
 ```
 
 | Constant | Default | Meaning |
 | --- | --- | --- |
-| `NWPS_SMTP_HOST` | – | SMTP server. **Required**, otherwise the plugin does nothing. |
-| `NWPS_SMTP_PORT` | `587` | `587` with `'tls'` (STARTTLS), `465` with `'ssl'` (implicit TLS). |
-| `NWPS_SMTP_SECURE` | `'tls'` | `'tls'`, `'ssl'` or `''` (no encryption, local servers only). |
-| `NWPS_SMTP_USER` | `''` | User name. Empty = no authentication. |
-| `NWPS_SMTP_PASS` | `''` | Password. |
-| `NWPS_FROM_EMAIL` | `''` | From address and envelope sender. Empty = WordPress or plugin default. |
-| `NWPS_FROM_NAME` | `''` | From name. Empty = WordPress or plugin default. |
-| `NWPS_REDIRECT_TO` | `''` | Send all email to this address only. An invalid address blocks all email. |
+| `NEOTRENDY_SMTP_HOST` | – | SMTP server. **Required**, otherwise the plugin does nothing. |
+| `NEOTRENDY_SMTP_PORT` | `587` | `587` with `'tls'` (STARTTLS), `465` with `'ssl'` (implicit TLS). |
+| `NEOTRENDY_SMTP_SECURE` | `'tls'` | `'tls'`, `'ssl'` or `''` (no encryption, local servers only). |
+| `NEOTRENDY_SMTP_USER` | `''` | User name. Empty = no authentication. |
+| `NEOTRENDY_SMTP_PASS` | `''` | Password. |
+| `NEOTRENDY_SMTP_FROM_EMAIL` | `''` | From address and envelope sender. Empty = WordPress or plugin default. |
+| `NEOTRENDY_SMTP_FROM_NAME` | `''` | From name. Empty = WordPress or plugin default. |
+| `NEOTRENDY_SMTP_REDIRECT_TO` | `''` | Send all email to this address only. An invalid address blocks all email. |
 
 **SPF, DKIM, DMARC:** the From domain must allow the SMTP server (SPF), the provider should sign
 with DKIM for that domain, and DMARC requires one of them to align with the From domain. Sending
@@ -74,7 +77,7 @@ site, like any other `wp-config.php` constant.
 
 ```php
 define( 'WP_ENVIRONMENT_TYPE', 'staging' );
-define( 'NWPS_REDIRECT_TO', 'staging-inbox@example.com' );
+define( 'NEOTRENDY_SMTP_REDIRECT_TO', 'staging-inbox@example.com' );
 ```
 
 Keep this in the staging `wp-config.php` only, so a copy of the production database cannot email
@@ -90,7 +93,11 @@ Send a test email:
 wp eval 'var_dump( wp_mail( "you@example.com", "SMTP test", "It works." ) );'
 ```
 
-When it prints `bool(false)`, the reason is in the PHP error log.
+When it prints `bool(false)`, the reason is in the PHP error log. WP-CLI runs PHP CLI with its own
+`php.ini`, where `error_log` is usually not set, so the message is printed in the terminal (stderr)
+above `bool(false)`, not in the web server log. Email sent from a web request (a form, lost
+password) is logged in the web server's PHP error log, or in `wp-content/debug.log` with
+`WP_DEBUG` and `WP_DEBUG_LOG`.
 
 `tests/smoke.sh` runs end-to-end checks against a local installation with WP-CLI, `curl` and
 [Mailpit](https://mailpit.axllent.org/) in Docker (image `axllent/mailpit` must be present
@@ -100,10 +107,17 @@ locally, it is never pulled; Mailpit listens on `127.0.0.1` only and requires SM
 SITE_URL=http://wordpress.localhost WP_PATH=/srv/wordpress.localhost tests/smoke.sh
 ```
 
-It sets `NWPS_*` constants temporarily with `wp config set`, restores `wp-config.php` on exit
-(verified with SHA-256) and stops Mailpit. It checks delivery, From and envelope sender,
-redirection, the failure log and the lost password form over HTTP. Exit code `0` when all checks
-pass, `1` otherwise. Use it on local or disposable installations only.
+It removes the `NEOTRENDY_SMTP_*` constants already in `wp-config.php`, sets them temporarily with
+`wp config set`, restores `wp-config.php` on exit (verified with SHA-256) and stops Mailpit. It
+checks delivery, From and envelope sender, redirection, the failure log and the lost password form
+over HTTP. Exit code `0` when all checks pass, `1` otherwise. Use it on local or disposable
+installations only.
+
+The site must be reachable from the shell where the test runs. A `*.localhost` `SITE_URL` is
+resolved to `127.0.0.1` by the script, because older curl versions do not resolve it without a
+hosts entry (for example in WSL, where browsers in Windows resolve it but Linux tools do not). For
+other host names, add a hosts entry; in WSL add it to the Windows hosts file
+(`C:\Windows\System32\drivers\etc\hosts`), which WSL copies to `/etc/hosts` on start.
 
 ## License
 
