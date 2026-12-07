@@ -10,7 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - Site Health tests: SMTP configuration (host set, encryption) and redirection by environment type
   (invalid address, redirection on production, no redirection on staging or development).
-- Site Health info section with the configuration; no password, server and user name are private.
+- Site Health info section with the configuration; no password, server and username are private.
 - Smoke tests for the Site Health tests and info; they also remove `WP_ENVIRONMENT_TYPE` from
   `wp-config.php` for the run.
 

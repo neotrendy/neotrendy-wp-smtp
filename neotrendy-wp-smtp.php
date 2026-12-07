@@ -23,16 +23,18 @@ if ( defined( 'NEOTRENDY_SMTP_VERSION' ) ) {
 	return;
 }
 
+/** @noinspection PhpDefineCanBeReplacedWithConstInspection */
 define( 'NEOTRENDY_SMTP_VERSION', '0.3.0' );
 
 /**
  * Returns the constant NEOTRENDY_SMTP_<name>, or the default when it is not defined.
  *
- * @param string $name     Name without the NEOTRENDY_SMTP_ prefix.
- * @param mixed  $fallback Default value.
+ * @param string $name Name without the NEOTRENDY_SMTP_ prefix.
+ * @param mixed $fallback Default value.
+ *
  * @return mixed
  */
-function neotrendy_smtp( string $name, $fallback = '' ) {
+function neotrendy_smtp( string $name, mixed $fallback = '' ): mixed {
 	return defined( 'NEOTRENDY_SMTP_' . $name ) ? constant( 'NEOTRENDY_SMTP_' . $name ) : $fallback;
 }
 
@@ -45,8 +47,10 @@ function neotrendy_smtp( string $name, $fallback = '' ) {
 function neotrendy_smtp_is_mu_plugin(): bool {
 	static $is_mu = null;
 	$is_mu ??= ! did_action( 'muplugins_loaded' );
+
 	return $is_mu;
 }
+
 neotrendy_smtp_is_mu_plugin();
 
 // --- Site Health: only in the admin and in cron (the weekly scheduled check) -----------------
@@ -59,8 +63,14 @@ if ( is_admin() || wp_doing_cron() ) {
 /**
  * Registers the Site Health tests. Both are direct tests without network requests.
  *
+ * Parameter and return are not typed on purpose: a non-array from another filter must not
+ * cause a fatal error in Site Health.
+ *
  * @param array $tests Site Health tests.
+ *
  * @return array
+ * @noinspection PhpMissingReturnTypeInspection
+ * @noinspection PhpMissingParamTypeInspection
  */
 function neotrendy_smtp_site_status_tests( $tests ) {
 	$tests['direct']['neotrendy_smtp_config']   = array(
@@ -71,14 +81,16 @@ function neotrendy_smtp_site_status_tests( $tests ) {
 		'label' => __( 'Neotrendy WP SMTP redirection', 'neotrendy-wp-smtp' ),
 		'test'  => 'neotrendy_smtp_test_redirect',
 	);
+
 	return $tests;
 }
 
 /**
  * Builds a Site Health test result.
  *
- * @param string $test   Test name without the neotrendy_smtp_ prefix.
- * @param array  $result Status ('good', 'recommended' or 'critical'), label, plain text description.
+ * @param string $test Test name without the neotrendy_smtp_ prefix.
+ * @param array $result Status ('good', 'recommended' or 'critical'), label, plain text description.
+ *
  * @return array
  */
 function neotrendy_smtp_result( string $test, array $result ): array {
@@ -101,6 +113,7 @@ function neotrendy_smtp_result( string $test, array $result ): array {
  * Site Health test: SMTP is configured and the connection is encrypted.
  *
  * @return array
+ * @noinspection PhpUnused
  */
 function neotrendy_smtp_test_config(): array {
 	$host  = strtolower( (string) neotrendy_smtp( 'HOST' ) );
@@ -133,6 +146,7 @@ function neotrendy_smtp_test_config(): array {
  * should redirect email, production sites should not.
  *
  * @return array
+ * @noinspection PhpUnused
  */
 function neotrendy_smtp_test_redirect(): array {
 	$environment = wp_get_environment_type();
@@ -172,7 +186,7 @@ function neotrendy_smtp_test_redirect(): array {
 				/* translators: %s: environment type */
 				sprintf( __( 'Email from this %s site is not redirected', 'neotrendy-wp-smtp' ), $environment ),
 				( $active ? '' : __( 'Redirection requires NEOTRENDY_SMTP_HOST. ', 'neotrendy-wp-smtp' ) )
-					. __( 'Email goes to its real recipients, so a copy of the production database can email real customers. Set NEOTRENDY_SMTP_REDIRECT_TO in wp-config.php of this site.', 'neotrendy-wp-smtp' ),
+				. __( 'Email goes to its real recipients, so a copy of the production database can email real customers. Set NEOTRENDY_SMTP_REDIRECT_TO in wp-config.php of this site.', 'neotrendy-wp-smtp' ),
 			),
 		}
 	);
@@ -180,10 +194,16 @@ function neotrendy_smtp_test_redirect(): array {
 
 /**
  * Adds the Neotrendy WP SMTP section to Site Health > Info. The password is never shown; the
- * host and user name are marked private, so they are left out when the report is copied.
+ * host and username are marked private, so they are left out when the report is copied.
+ *
+ * Parameter and return are not typed on purpose: a non-array from another filter must not
+ * cause a fatal error in Site Health.
  *
  * @param array $info Site Health debug information.
+ *
  * @return array
+ * @noinspection PhpMissingReturnTypeInspection
+ * @noinspection PhpMissingParamTypeInspection
  */
 function neotrendy_smtp_debug_information( $info ) {
 	$or_not_set = fn( string $value ): string => '' !== $value ? $value : __( 'Not set', 'neotrendy-wp-smtp' );
@@ -207,16 +227,28 @@ function neotrendy_smtp_debug_information( $info ) {
 		),
 		'host'        => array( __( 'SMTP server', 'neotrendy-wp-smtp' ), $or_not_set( $host ), null, true ),
 		'port'        => array( __( 'Port', 'neotrendy-wp-smtp' ), (int) neotrendy_smtp( 'PORT', 587 ) ),
-		'secure'      => array( __( 'Encryption', 'neotrendy-wp-smtp' ), '' !== $secure ? $secure : __( 'None', 'neotrendy-wp-smtp' ) ),
+		'secure'      => array(
+			__( 'Encryption', 'neotrendy-wp-smtp' ),
+			'' !== $secure ? $secure : __( 'None', 'neotrendy-wp-smtp' )
+		),
 		'auth'        => array(
 			__( 'Authentication', 'neotrendy-wp-smtp' ),
 			'' !== $user ? __( 'Yes', 'neotrendy-wp-smtp' ) : __( 'No', 'neotrendy-wp-smtp' ),
 			'' !== $user ? 'yes' : 'no',
 		),
-		'user'        => array( __( 'User name', 'neotrendy-wp-smtp' ), $or_not_set( $user ), null, true ),
-		'from_email'  => array( __( 'From address', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'FROM_EMAIL' ) ) ),
-		'from_name'   => array( __( 'From name', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'FROM_NAME' ) ) ),
-		'redirect_to' => array( __( 'Redirect all email to', 'neotrendy-wp-smtp' ), $or_not_set( (string) neotrendy_smtp( 'REDIRECT_TO' ) ) ),
+		'user'        => array( __( 'Username', 'neotrendy-wp-smtp' ), $or_not_set( $user ), null, true ),
+		'from_email'  => array(
+			__( 'From address', 'neotrendy-wp-smtp' ),
+			$or_not_set( (string) neotrendy_smtp( 'FROM_EMAIL' ) )
+		),
+		'from_name'   => array(
+			__( 'From name', 'neotrendy-wp-smtp' ),
+			$or_not_set( (string) neotrendy_smtp( 'FROM_NAME' ) )
+		),
+		'redirect_to' => array(
+			__( 'Redirect all email to', 'neotrendy-wp-smtp' ),
+			$or_not_set( (string) neotrendy_smtp( 'REDIRECT_TO' ) )
+		),
 		'environment' => array( __( 'Environment type', 'neotrendy-wp-smtp' ), wp_get_environment_type() ),
 	);
 
@@ -243,7 +275,7 @@ function neotrendy_smtp_debug_information( $info ) {
 // --- Sending ------------------------------------------------------------------------------
 
 // Without a host, WordPress keeps sending email with PHP mail().
-if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST ) {
+if ( '' === (string) neotrendy_smtp( 'HOST' ) ) {
 	return;
 }
 
@@ -251,13 +283,14 @@ if ( ! defined( 'NEOTRENDY_SMTP_HOST' ) || '' === (string) NEOTRENDY_SMTP_HOST )
  * Configures SMTP, the From address and the envelope sender, and applies
  * NEOTRENDY_SMTP_REDIRECT_TO.
  *
- * @param PHPMailer\PHPMailer\PHPMailer $phpmailer PHPMailer instance used by wp_mail().
+ * @param \PHPMailer\PHPMailer\PHPMailer $phpmailer PHPMailer instance used by wp_mail().
+ *
  * @throws \PHPMailer\PHPMailer\Exception
  */
-function neotrendy_smtp_phpmailer_init( $phpmailer ): void {
+function neotrendy_smtp_phpmailer_init( \PHPMailer\PHPMailer\PHPMailer $phpmailer ): void {
 	// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer properties.
 	$phpmailer->isSMTP();
-	$phpmailer->Host       = (string) NEOTRENDY_SMTP_HOST;
+	$phpmailer->Host       = (string) neotrendy_smtp( 'HOST' );
 	$phpmailer->Port       = (int) neotrendy_smtp( 'PORT', 587 );
 	$phpmailer->SMTPSecure = (string) neotrendy_smtp( 'SECURE', 'tls' );
 	$phpmailer->Username   = (string) neotrendy_smtp( 'USER' );
@@ -265,12 +298,15 @@ function neotrendy_smtp_phpmailer_init( $phpmailer ): void {
 	$phpmailer->SMTPAuth   = '' !== $phpmailer->Username;
 	$phpmailer->Timeout    = 10;
 
-	if ( '' !== neotrendy_smtp( 'FROM_EMAIL' ) ) {
-		$phpmailer->From = (string) NEOTRENDY_SMTP_FROM_EMAIL;
+	$from_email = (string) neotrendy_smtp( 'FROM_EMAIL' );
+	$from_name  = (string) neotrendy_smtp( 'FROM_NAME' );
+
+	if ( '' !== $from_email ) {
+		$phpmailer->From = $from_email;
 	}
 
-	if ( '' !== neotrendy_smtp( 'FROM_NAME' ) ) {
-		$phpmailer->FromName = (string) NEOTRENDY_SMTP_FROM_NAME;
+	if ( '' !== $from_name ) {
+		$phpmailer->FromName = $from_name;
 	}
 
 	$phpmailer->Sender = $phpmailer->From;
@@ -293,6 +329,7 @@ function neotrendy_smtp_phpmailer_init( $phpmailer ): void {
 	}
 	// phpcs:enable
 }
+
 add_action( 'phpmailer_init', 'neotrendy_smtp_phpmailer_init', 999 );
 
 /**
@@ -300,7 +337,7 @@ add_action( 'phpmailer_init', 'neotrendy_smtp_phpmailer_init', 999 );
  *
  * @param WP_Error $error Error from wp_mail().
  */
-function neotrendy_smtp_log_failure( $error ): void {
+function neotrendy_smtp_log_failure( WP_Error $error ): void {
 	$data = (array) $error->get_error_data();
 
 	error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
@@ -312,4 +349,5 @@ function neotrendy_smtp_log_failure( $error ): void {
 		)
 	);
 }
+
 add_action( 'wp_mail_failed', 'neotrendy_smtp_log_failure' );

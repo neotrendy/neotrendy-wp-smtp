@@ -57,16 +57,16 @@ define( 'NEOTRENDY_SMTP_FROM_EMAIL', 'website@example.com' );
 define( 'NEOTRENDY_SMTP_FROM_NAME', 'Example' );
 ```
 
-| Constant | Default | Meaning |
-| --- | --- | --- |
-| `NEOTRENDY_SMTP_HOST` | – | SMTP server. **Required**, otherwise the plugin does nothing. |
-| `NEOTRENDY_SMTP_PORT` | `587` | `587` with `'tls'` (STARTTLS), `465` with `'ssl'` (implicit TLS). |
-| `NEOTRENDY_SMTP_SECURE` | `'tls'` | `'tls'`, `'ssl'` or `''` (no encryption, local servers only). |
-| `NEOTRENDY_SMTP_USER` | `''` | User name. Empty = no authentication. |
-| `NEOTRENDY_SMTP_PASS` | `''` | Password. |
-| `NEOTRENDY_SMTP_FROM_EMAIL` | `''` | From address and envelope sender. Empty = WordPress or plugin default. |
-| `NEOTRENDY_SMTP_FROM_NAME` | `''` | From name. Empty = WordPress or plugin default. |
-| `NEOTRENDY_SMTP_REDIRECT_TO` | `''` | Send all email to this address only. An invalid address blocks all email. |
+| Constant                     | Default | Meaning                                                                   |
+|------------------------------|---------|---------------------------------------------------------------------------|
+| `NEOTRENDY_SMTP_HOST`        | –       | SMTP server. **Required**, otherwise the plugin does nothing.             |
+| `NEOTRENDY_SMTP_PORT`        | `587`   | `587` with `'tls'` (STARTTLS), `465` with `'ssl'` (implicit TLS).         |
+| `NEOTRENDY_SMTP_SECURE`      | `'tls'` | `'tls'`, `'ssl'` or `''` (no encryption, local servers only).             |
+| `NEOTRENDY_SMTP_USER`        | `''`    | Username. Empty = no authentication.                                      |
+| `NEOTRENDY_SMTP_PASS`        | `''`    | Password.                                                                 |
+| `NEOTRENDY_SMTP_FROM_EMAIL`  | `''`    | From address and envelope sender. Empty = WordPress or plugin default.    |
+| `NEOTRENDY_SMTP_FROM_NAME`   | `''`    | From name. Empty = WordPress or plugin default.                           |
+| `NEOTRENDY_SMTP_REDIRECT_TO` | `''`    | Send all email to this address only. An invalid address blocks all email. |
 
 **SPF, DKIM, DMARC:** the From domain must allow the SMTP server (SPF), the provider should sign
 with DKIM for that domain, and DMARC requires one of them to align with the From domain. Sending
@@ -94,15 +94,15 @@ send email through their own API are not redirected.
 They are registered only in the admin and in cron (the weekly scheduled check), read constants only
 and make no network requests, so they do not slow down the site.
 
-| Test | Result |
-| --- | --- |
-| Configuration | Good: email goes through SMTP. Recommended: `NEOTRENDY_SMTP_HOST` is not set, or `NEOTRENDY_SMTP_SECURE` is `''` with a server that is not local. |
-| Redirection | Critical: invalid `NEOTRENDY_SMTP_REDIRECT_TO` (all email blocked), redirection on a production site, or no redirection on a staging site. Recommended: no redirection on a development or local site. Good otherwise. |
+| Test          | Result                                                                                                                                                                                                                 |
+|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Configuration | Good: email goes through SMTP. Recommended: `NEOTRENDY_SMTP_HOST` is not set, or `NEOTRENDY_SMTP_SECURE` is `''` with a server that is not local.                                                                      |
+| Redirection   | Critical: invalid `NEOTRENDY_SMTP_REDIRECT_TO` (all email blocked), redirection on a production site, or no redirection on a staging site. Recommended: no redirection on a development or local site. Good otherwise. |
 
 The environment type comes from `WP_ENVIRONMENT_TYPE` (default `production`). The info section shows
 the version, how the plugin is loaded (must-use plugin or plugin), server, port, encryption,
 authentication, From, redirection and environment type. The password is never shown; the server and
-user name are private, so "Copy site info to clipboard" leaves them out.
+username are private, so "Copy site info to clipboard" leaves them out.
 
 ## Testing
 
@@ -135,8 +135,8 @@ pass, `1` otherwise. Use it on local or disposable installations only.
 The site must be reachable from the shell where the test runs. A `*.localhost` `SITE_URL` is
 resolved to `127.0.0.1` by the script, because older curl versions do not resolve it without a
 hosts entry (for example in WSL, where browsers in Windows resolve it but Linux tools do not). For
-other host names, add a hosts entry; in WSL add it to the Windows hosts file
-(`C:\Windows\System32\drivers\etc\hosts`), which WSL copies to `/etc/hosts` on start.
+other host names, add a hosts entry; in WSL add it to the Windows hosts file (`C:\Windows\System32\drivers\etc\hosts`),
+which WSL copies to `/etc/hosts` on start.
 
 ## License
 
