@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-07
+
+### Added
+
+- `composer.json`: Composer package `neotrendy/neotrendy-wp-smtp` of type `wordpress-muplugin`
+  (installed by `composer/installers`).
+- Example loader `examples/neotrendy-wp-smtp-loader.php` for a must-use plugin installed by
+  Composer into a subfolder. When the plugin is missing, it logs the error and blocks all email if
+  `NEOTRENDY_SMTP_REDIRECT_TO` is set.
+- README: installation with Composer, without Composer and as a regular plugin.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
@@ -51,6 +62,7 @@ All notable changes to this project are documented in this file. The format is b
 - Failure log without body and password.
 - Smoke tests with Mailpit (`tests/smoke.sh`).
 
+[0.4.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.4.0
 [0.3.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.3.0
 [0.2.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.2.0
 [0.1.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.1.0

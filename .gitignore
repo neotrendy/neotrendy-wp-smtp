@@ -24,6 +24,7 @@ Desktop.ini
 
 # Dependencies and tool caches (not used by the plugin, may be created locally)
 /vendor/
+/composer.lock
 /node_modules/
 .phpcs-cache
 

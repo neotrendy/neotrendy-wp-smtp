@@ -3,7 +3,7 @@
  * Plugin Name:       Neotrendy WP SMTP
  * Plugin URI:        https://github.com/neotrendy/neotrendy-wp-smtp
  * Description:       Sends WordPress email through SMTP configured with constants in wp-config.php. No settings screen, no password in the database.
- * Version:           0.3.0
+ * Version:           0.4.0
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Neotrendy s. r. o.
@@ -24,7 +24,7 @@ if ( defined( 'NEOTRENDY_SMTP_VERSION' ) ) {
 }
 
 /** @noinspection PhpDefineCanBeReplacedWithConstInspection */
-define( 'NEOTRENDY_SMTP_VERSION', '0.3.0' );
+define( 'NEOTRENDY_SMTP_VERSION', '0.4.0' );
 
 /**
  * Returns the constant NEOTRENDY_SMTP_<name>, or the default when it is not defined.

@@ -1,0 +1,22 @@
+{
+    "name": "neotrendy/neotrendy-wp-smtp",
+    "description": "Sends WordPress email through SMTP configured with constants in wp-config.php. No settings screen, no password in the database.",
+    "type": "wordpress-muplugin",
+    "license": "GPL-2.0-or-later",
+    "keywords": ["wordpress", "mu-plugin", "smtp", "email", "wp-mail"],
+    "homepage": "https://github.com/neotrendy/neotrendy-wp-smtp",
+    "authors": [
+        {
+            "name": "Neotrendy s. r. o.",
+            "homepage": "https://www.neotrendy.com/"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/neotrendy/neotrendy-wp-smtp/issues",
+        "source": "https://github.com/neotrendy/neotrendy-wp-smtp"
+    },
+    "require": {
+        "php": ">=8.1",
+        "composer/installers": "^2.0"
+    }
+}
