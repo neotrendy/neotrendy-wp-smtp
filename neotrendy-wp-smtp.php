@@ -3,7 +3,7 @@
  * Plugin Name:       Neotrendy WP SMTP
  * Plugin URI:        https://github.com/neotrendy/neotrendy-wp-smtp
  * Description:       Sends WordPress email through SMTP configured with constants in wp-config.php. No settings screen, no password in the database.
- * Version:           0.4.0
+ * Version:           0.4.1
  * Requires at least: 6.5
  * Requires PHP:      8.1
  * Author:            Neotrendy s. r. o.
@@ -24,7 +24,7 @@ if ( defined( 'NEOTRENDY_SMTP_VERSION' ) ) {
 }
 
 /** @noinspection PhpDefineCanBeReplacedWithConstInspection */
-define( 'NEOTRENDY_SMTP_VERSION', '0.4.0' );
+define( 'NEOTRENDY_SMTP_VERSION', '0.4.1' );
 
 /**
  * Returns the constant NEOTRENDY_SMTP_<name>, or the default when it is not defined.
@@ -53,11 +53,121 @@ function neotrendy_smtp_is_mu_plugin(): bool {
 
 neotrendy_smtp_is_mu_plugin();
 
-// --- Site Health: only in the admin and in cron (the weekly scheduled check) -----------------
+/**
+ * File name of the must-use loader that loaded the plugin from a subfolder (for example
+ * neotrendy-wp-smtp-loader.php after a Composer installation), or '' when WordPress loaded the
+ * plugin file itself. Remembered from the first call, which is made while the plugin file loads.
+ *
+ * @return string
+ */
+function neotrendy_smtp_loader(): string {
+	static $loader = null;
+
+	if ( null === $loader ) {
+		// Frame 1 is the requirement of this file; its "file" is the file that required it.
+		$caller = neotrendy_smtp_is_mu_plugin() ? debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 2 )[1]['file'] ?? '' : ''; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
+		$loader = '' !== $caller && realpath( dirname( $caller ) ) === realpath( WPMU_PLUGIN_DIR ) ? basename( $caller ) : '';
+	}
+
+	return $loader;
+}
+
+neotrendy_smtp_loader();
+
+// --- Admin: Site Health (also in cron, the weekly scheduled check) and the plugin list --------
 
 if ( is_admin() || wp_doing_cron() ) {
 	add_filter( 'site_status_tests', 'neotrendy_smtp_site_status_tests' );
 	add_filter( 'debug_information', 'neotrendy_smtp_debug_information' );
+
+	// WordPress lists only the loader; show this plugin's header instead.
+	if ( '' !== neotrendy_smtp_loader() ) {
+		add_filter( 'plugins_list', 'neotrendy_smtp_plugins_list' );
+		add_filter( 'debug_information', 'neotrendy_smtp_debug_mu_plugin' );
+	}
+}
+
+/**
+ * Header data of this plugin file (name, version, author, plugin URI, description).
+ *
+ * @return array
+ */
+function neotrendy_smtp_plugin_data(): array {
+	if ( ! function_exists( 'get_plugin_data' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	return get_plugin_data( __FILE__, false, false );
+}
+
+/**
+ * Plugins > Must-Use: replaces the loader's header with this plugin's header.
+ *
+ * Parameter and return are not typed on purpose: a non-array from another filter must not
+ * cause a fatal error in the plugin list.
+ *
+ * @param array $plugins Plugins by list table context.
+ *
+ * @return array
+ * @noinspection PhpMissingReturnTypeInspection
+ * @noinspection PhpMissingParamTypeInspection
+ */
+function neotrendy_smtp_plugins_list( $plugins ) {
+	$loader = neotrendy_smtp_loader();
+
+	if ( isset( $plugins['mustuse'][ $loader ] ) ) {
+		$data                = neotrendy_smtp_plugin_data();
+		$data['Description'] .= ' ' . sprintf(
+			/* translators: %s: file name of the loader */
+			__( 'Loaded by %s.', 'neotrendy-wp-smtp' ),
+			$loader
+		);
+
+		$plugins['mustuse'][ $loader ] = $data;
+	}
+
+	return $plugins;
+}
+
+/**
+ * Site Health > Info > Must Use Plugins: replaces the loader with this plugin's name, version and
+ * author, keeping its position in the list.
+ *
+ * Parameter and return are not typed on purpose: a non-array from another filter must not
+ * cause a fatal error in Site Health.
+ *
+ * @param array $info Site Health debug information.
+ *
+ * @return array
+ * @noinspection PhpMissingReturnTypeInspection
+ * @noinspection PhpMissingParamTypeInspection
+ */
+function neotrendy_smtp_debug_mu_plugin( $info ) {
+	if ( ! isset( $info['wp-mu-plugins']['fields'] ) || ! is_array( $info['wp-mu-plugins']['fields'] ) ) {
+		return $info;
+	}
+
+	$data   = neotrendy_smtp_plugin_data();
+	$loader = sanitize_text_field( get_plugin_data( WPMU_PLUGIN_DIR . '/' . neotrendy_smtp_loader(), false, false )['Name'] );
+	$fields = array();
+
+	foreach ( $info['wp-mu-plugins']['fields'] as $key => $field ) {
+		if ( $key === $loader ) {
+			$key   = sanitize_text_field( $data['Name'] );
+			$field = array(
+				'label' => $data['Name'],
+				/* translators: 1: Plugin version number. 2: Plugin author name. */
+				'value' => sprintf( __( 'Version %1$s by %2$s' ), $data['Version'], $data['Author'] ), // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- Same text and translation as WordPress core.
+				'debug' => sprintf( 'version: %s, author: %s', $data['Version'], $data['Author'] ),
+			);
+		}
+
+		$fields[ $key ] = $field;
+	}
+
+	$info['wp-mu-plugins']['fields'] = $fields;
+
+	return $info;
 }
 
 /**

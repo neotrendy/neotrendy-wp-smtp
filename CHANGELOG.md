@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-07
+
+### Changed
+
+- When loaded by the must-use loader (Composer installation), Plugins > Must-Use and Site Health >
+  Info > Must Use Plugins show the plugin's name, version, author and description in place of the
+  loader.
+- The example loader has Plugin URI, Author and Author URI in its header (shown when the plugin is
+  missing).
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
@@ -62,6 +72,7 @@ All notable changes to this project are documented in this file. The format is b
 - Failure log without body and password.
 - Smoke tests with Mailpit (`tests/smoke.sh`).
 
+[0.4.1]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.4.1
 [0.4.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.4.0
 [0.3.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.3.0
 [0.2.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.2.0

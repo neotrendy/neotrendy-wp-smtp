@@ -72,7 +72,7 @@ In the project root (where `wp-content/` is):
 When the plugin folder is missing, the loader logs the error and, if `NEOTRENDY_SMTP_REDIRECT_TO`
 is set, blocks all email.
 
-Update:
+#### Update:
 
 ```bash
 composer update neotrendy/neotrendy-wp-smtp
