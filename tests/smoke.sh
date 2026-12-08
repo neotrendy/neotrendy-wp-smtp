@@ -142,6 +142,15 @@ if [[ "$(wp_eval 'echo "RESULT:" . ( defined( "NEOTRENDY_SMTP_VERSION" ) ? "yes"
 	exit 1
 fi
 
+# A second copy of the loaded plugin file (installed both as a must-use plugin and as a regular plugin)
+# must be skipped without "Cannot redeclare" and without registering its hooks again.
+cp "$(wp_eval 'echo "RESULT:" . ( new ReflectionFunction( "neotrendy_smtp" ) )->getFileName();')" "$TMP_DIR/neotrendy-wp-smtp-copy.php"
+check "Second copy of the plugin file: no fatal error, hooks not added again" ok "$(wp_eval '
+	$count = fn() => count( $GLOBALS["wp_filter"]["site_status_tests"]->callbacks ?? array(), COUNT_RECURSIVE );
+	$before = $count();
+	include neotrendy_smtp_smoke_arg( 0 );
+	echo "RESULT:" . ( $count() === $before ? "ok" : "hooks added" );' "$TMP_DIR/neotrendy-wp-smtp-copy.php")"
+
 # The site must answer over HTTP (lost password test); fail once with the curl error instead of later.
 if ! SITE_ERR="$(curl -sS -o /dev/null "${SITE_CURL[@]}" "$SITE_URL/wp-login.php" 2>&1)"; then
 	fail "Site $SITE_URL not reachable: $SITE_ERR"

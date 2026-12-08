@@ -38,39 +38,14 @@ must-use plugins; update it with Composer or by downloading a newer version.
 
 In the project root (where `wp-content/` is):
 
-1. If the project has no `composer.json`, create an empty one:
+1. Set up Composer and install [Neotrendy WP MU Loader](https://github.com/neotrendy/neotrendy-wp-mu-loader)
+   as described in its README. It loads must-use plugins installed by Composer into subfolders.
+
+2. Install the plugin:
 
    ```bash
-   echo '{}' > composer.json
+   composer require neotrendy/neotrendy-wp-smtp
    ```
-
-2. Install must-use plugins into `wp-content/mu-plugins/` with
-   [composer/installers](https://github.com/composer/installers):
-
-   ```bash
-   composer config allow-plugins.composer/installers true
-   composer config extra.installer-paths --json '{"wp-content/mu-plugins/{$name}/": ["type:wordpress-muplugin"]}'
-   ```
-
-3. Install the plugin:
-
-   ```bash
-   composer require neotrendy/neotrendy-wp-smtp:^0.4
-   ```
-
-4. Copy the loader (WordPress loads only files directly in `wp-content/mu-plugins/`) and ignore
-   the installed plugin folder in git:
-
-   ```bash
-   cp wp-content/mu-plugins/neotrendy-wp-smtp/examples/neotrendy-wp-smtp-loader.php wp-content/mu-plugins/
-   echo '/wp-content/mu-plugins/neotrendy-wp-smtp/' >> .gitignore
-   ```
-
-5. Commit `composer.json`, `composer.lock`, the loader and `.gitignore`. On deployment run
-   `composer install --no-dev`.
-
-When the plugin folder is missing, the loader logs the error and, if `NEOTRENDY_SMTP_REDIRECT_TO`
-is set, blocks all email.
 
 #### Update:
 
@@ -78,18 +53,23 @@ is set, blocks all email.
 composer update neotrendy/neotrendy-wp-smtp
 ```
 
-Commit `composer.lock` and deploy. `^0.4` allows `0.4.x` only; before 1.0 a new minor version may
-contain breaking changes, so change the constraint after reading the changelog.
+Commit `composer.lock` and deploy. A version with breaking changes (a new major version, or a new
+minor version before 1.0) is installed by running `composer require neotrendy/neotrendy-wp-smtp`
+again, after reading the [changelog](CHANGELOG.md).
 
 ### Without Composer
 
-Download the single file from a release tag into `wp-content/mu-plugins/`:
+Download the plugin file of the latest release tag into `wp-content/mu-plugins/` (requires `git`
+and `curl`):
 
 ```bash
-curl -fsSL --create-dirs -o wp-content/mu-plugins/neotrendy-wp-smtp.php https://raw.githubusercontent.com/neotrendy/neotrendy-wp-smtp/v0.4.0/neotrendy-wp-smtp.php
+TAG=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/neotrendy/neotrendy-wp-smtp.git 'v*' | head -n 1 | sed 's#.*/##')
+curl -fsSL --create-dirs -o wp-content/mu-plugins/neotrendy-wp-smtp.php "https://raw.githubusercontent.com/neotrendy/neotrendy-wp-smtp/$TAG/neotrendy-wp-smtp.php"
 ```
 
-Update: run it again with the new tag. Check the installed version with
+#### Update:
+
+Run the same commands again. Check the installed version with
 `wp eval 'echo NEOTRENDY_SMTP_VERSION;'`.
 
 ### As a regular plugin

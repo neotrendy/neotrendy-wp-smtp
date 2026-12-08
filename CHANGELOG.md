@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format is b
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-08
+
+### Fixed
+
+- Installed both as a must-use plugin and as a regular plugin, the second copy caused the fatal
+  error "Cannot redeclare function neotrendy_smtp()". The plugin's code is now inside the load-once
+  check, so its functions are declared only by the first copy.
+
+### Removed
+
+- The example loader `examples/neotrendy-wp-smtp-loader.php` and the plugin's own code that
+  showed its header in place of the loader. Both are now in
+  [Neotrendy WP MU Loader](https://github.com/neotrendy/neotrendy-wp-mu-loader), shared by all
+  Neotrendy must-use plugins. When updating a Composer installation, install
+  `neotrendy/neotrendy-wp-mu-loader`, copy its `neotrendy-wp-mu-loader.php` to
+  `wp-content/mu-plugins/` and delete `wp-content/mu-plugins/neotrendy-wp-smtp-loader.php`. Unlike
+  the example loader, Neotrendy WP MU Loader does not block email when this plugin is missing.
+
 ## [0.4.1] - 2026-12-07
 
 ### Changed
@@ -72,6 +90,7 @@ All notable changes to this project are documented in this file. The format is b
 - Failure log without body and password.
 - Smoke tests with Mailpit (`tests/smoke.sh`).
 
+[0.5.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.5.0
 [0.4.1]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.4.1
 [0.4.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.4.0
 [0.3.0]: https://github.com/neotrendy/neotrendy-wp-smtp/releases/tag/v0.3.0

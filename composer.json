@@ -18,5 +18,8 @@
     "require": {
         "php": ">=8.1",
         "composer/installers": "^2.0"
+    },
+    "suggest": {
+        "neotrendy/neotrendy-wp-mu-loader": "Loads must-use plugins installed by Composer into subfolders and shows their headers in the admin."
     }
 }

@@ -21,11 +21,13 @@ Desktop.ini
 # Logs and backups
 *.log
 *.bak
+*.sql
+*.sql.gz
 
-# Dependencies and tool caches (not used by the plugin, may be created locally)
-/vendor/
-/composer.lock
-/node_modules/
+# Dependencies and tool caches
+vendor/
+node_modules/
 .phpcs-cache
+__pycache__/
 
 # Project
